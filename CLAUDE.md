@@ -12,7 +12,7 @@ MiniCare is a small proof-of-concept healthcare app. It shows OAuth 2.0 / OIDC i
 
 ## Folder structure
 ```
-apps/api/       NestJS resource server (Step 3+)
+apps/api/       NestJS resource server (src/, prisma/, test/)
 apps/web/       React + Vite SPA (Step 7)
 keycloak/       Realm export JSON, auto-imported on Keycloak startup (Step 2)
 docs/           Extra documentation
@@ -53,6 +53,38 @@ Details are in `docs/keycloak.md`. The realm is defined as code in `keycloak/rea
 | patient1 | patient | `33333333-3333-4333-8333-333333333331` |
 | patient2 | patient | `33333333-3333-4333-8333-333333333332` |
 
+## API (Step 3)
+- **Stack:** NestJS 12 (ESM: relative imports end in `.js`; no `__dirname`), TypeScript 6 strict, Vitest (`vi.fn()`), oxlint, Prisma 7.10 + `@prisma/adapter-pg`.
+- **HTTP:** global prefix `api`; Swagger at `/api/docs` (Bearer scheme declared). Global `ValidationPipe` (whitelist, forbidNonWhitelisted, transform). CORS is limited to `CORS_ORIGIN`. Shared setup is in `src/setup-app.ts`, also used by e2e tests.
+- **Config:** `@nestjs/config` + zod (`src/config/env.validation.ts`). The app fails fast on a missing or invalid variable. Inject `ConfigService<Env, true>`. Variables: `PORT`, `DATABASE_URL`, `CORS_ORIGIN`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`.
+- **Prisma 7 conventions:**
+  - `prisma.config.ts` holds the datasource URL (loads `.env` via dotenv) and the seed command.
+  - The generator is `prisma-client`, output `src/generated/prisma` (git-ignored, rebuilt by `postinstall` / `prebuild` / `db:migrate`).
+  - Import from `../generated/prisma/client.js`. `PrismaClient` requires the `PrismaPg` adapter.
+  - `migrate dev` and `migrate reset` no longer generate or seed automatically.
+- **PrismaModule** is global; inject `PrismaService`.
+- **Health:** `GET /api/health` runs `SELECT 1` and returns `{status:"ok",db:"up"}`, or 503 `{status:"error",db:"down"}`. Step 4 must mark it `@Public()`.
+
+### Schema summary (`prisma/schema.prisma`)
+All ids are UUIDs.
+- **Patient**: `keycloakUserId?` (unique), `firstName`, `lastName`, `dateOfBirth` (date), `gender` (MALE/FEMALE/OTHER), `phone?`, `bloodGroup?`, timestamps.
+- **MedicalRecord**: `patientId` → Patient (cascade), `type` (NOTE/DIAGNOSIS), `title`, `content`, `authorId` (doctor's `sub`), `authorName`, `createdAt`.
+- **VitalSign**: `patientId` → Patient (cascade), `systolic`, `diastolic`, `pulse`, `temperatureC` Decimal(4,1), `spo2?`, `recordedById` (nurse's `sub`), `recordedByName`, `recordedAt`.
+- Records and vitals are indexed on `patientId`.
+
+### Patient ↔ Keycloak linking rule
+`Patient.keycloakUserId` holds the Keycloak user id, which is the token's `sub`. A caller with the `patient` role resolves "their" patient with `findUnique({ where: { keycloakUserId: sub } })` and may only touch that patient's rows. Patients with a null `keycloakUserId` have no login and are visible only to staff.
+
+### Seeded patients (`prisma/seed.ts`, idempotent upserts with fixed ids)
+| Patient id                             | Name            | keycloakUserId            | Records | Vitals |
+|----------------------------------------|-----------------|---------------------------|---------|--------|
+| `a1000000-0000-4000-8000-000000000001` | Neha Sharma     | patient1 (`…333333333331`) | 2 | 2 |
+| `a1000000-0000-4000-8000-000000000002` | Arjun Verma     | patient2 (`…333333333332`) | 1 | 2 |
+| `a1000000-0000-4000-8000-000000000003` | Priya Nair      | null (no login)            | 2 | 2 |
+| `a1000000-0000-4000-8000-000000000004` | Rohan Deshpande | null (no login)            | 1 | 2 |
+
+Record ids are `b1000000-0000-4000-8000-00000000000{1..6}` and vital ids are `c1000000-0000-4000-8000-00000000000{1..8}`. Records are authored by doctor1 (`authorName` "Dr. Asha Mehta"); vitals are recorded by nurse1 ("Ravi Kulkarni").
+
 ## Coding conventions
 - TypeScript `strict` mode everywhere.
 - Small, focused files: one responsibility per file.
@@ -63,7 +95,7 @@ Details are in `docs/keycloak.md`. The realm is defined as code in `keycloak/rea
 ## Build steps
 - [x] 1. Repo scaffold
 - [x] 2. Keycloak realm
-- [ ] 3. NestJS + Prisma + seed
+- [x] 3. NestJS + Prisma + seed
 - [ ] 4. JWT auth + global guard + `/me`
 - [ ] 5. Permissions guard + ownership
 - [ ] 6. Patient / records / vitals endpoints

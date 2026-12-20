@@ -23,13 +23,41 @@ docker compose ps         # postgres should show "healthy"
 
 Stop it with `docker compose down`. Add `-v` to also delete the Postgres data volume.
 
-The API and web app run locally with npm. Instructions will follow in later steps.
+The API and web app run locally with npm (see below).
+
+## Run the API
+Needs the infrastructure above to be running.
+
+```bash
+cd apps/api
+cp .env.example .env      # set DATABASE_URL to match the root .env Postgres credentials
+npm install               # also generates the Prisma client
+npm run db:migrate        # apply migrations + generate client
+npm run db:seed           # load demo patients, records, vitals (safe to re-run)
+npm run start:dev         # http://localhost:3000/api
+```
+
+- Health: http://localhost:3000/api/health returns `{"status":"ok","db":"up"}`, or 503 if the database is down.
+- Swagger UI: http://localhost:3000/api/docs
+
+Other scripts:
+
+| Script | What it does |
+|--------|--------------|
+| `npm run db:reset` | Drop the database, re-apply migrations and re-seed |
+| `npm run db:studio` | Browse the data in Prisma Studio |
+| `npm run build` | Compile to `dist/` |
+| `npm run lint` | Lint with oxlint |
+| `npm test` | Unit tests |
+| `npm run test:e2e` | e2e tests (Postgres must be running) |
+
+The API checks its environment at startup and refuses to start if a variable is missing or invalid.
 
 ## Service URLs
 | Service        | URL                          |
 |----------------|------------------------------|
 | Keycloak admin | http://localhost:8080/admin  |
-| API            | http://localhost:3000 (Step 3+) |
+| API            | http://localhost:3000/api (Swagger: `/api/docs`) |
 | Web app        | http://localhost:5173 (Step 7)  |
 | PostgreSQL     | `localhost:5432`, database `minicare` |
 
@@ -40,7 +68,7 @@ Demo users in the `minicare` realm. They are imported from [keycloak/realm-expor
 
 | Username | Password    | Role    | Name           | Can do |
 |----------|-------------|---------|----------------|--------|
-| doctor1  | `Passw0rd!` | doctor  | Dr. Asha Mehta | Read patients and records, write records |
+| doctor1  | `Passw0rd!` | doctor  | Asha Mehta     | Read patients and records, write records |
 | nurse1   | `Passw0rd!` | nurse   | Ravi Kulkarni  | Read patients and records, write vitals |
 | patient1 | `Passw0rd!` | patient | Neha Sharma    | Read only their own patient data and records |
 | patient2 | `Passw0rd!` | patient | Arjun Verma    | Same as patient1, for their own data |

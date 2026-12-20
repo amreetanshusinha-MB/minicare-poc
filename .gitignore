@@ -37,6 +37,7 @@ Thumbs.db
 *.pem
 *.key
 
-# --- Prisma / SQLite local artifacts ---
+# --- Prisma: generated client (rebuilt by `prisma generate`) and SQLite artifacts ---
+apps/api/src/generated/
 *.db
 *.db-journal

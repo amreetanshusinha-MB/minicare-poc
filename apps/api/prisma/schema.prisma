@@ -1,0 +1,78 @@
+// MiniCare data model. Prisma 7: the datasource URL lives in prisma.config.ts.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum RecordType {
+  NOTE
+  DIAGNOSIS
+}
+
+model Patient {
+  id             String   @id @default(uuid()) @db.Uuid
+  /// Keycloak user id (token `sub`). Null for patients without a login.
+  keycloakUserId String?  @unique
+  firstName      String
+  lastName       String
+  dateOfBirth    DateTime @db.Date
+  gender         Gender
+  phone          String?
+  bloodGroup     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  records MedicalRecord[]
+  vitals  VitalSign[]
+
+  @@map("patients")
+}
+
+model MedicalRecord {
+  id         String     @id @default(uuid()) @db.Uuid
+  patientId  String     @db.Uuid
+  type       RecordType
+  title      String
+  content    String
+  /// Keycloak `sub` of the authoring doctor
+  authorId   String
+  authorName String
+  createdAt  DateTime   @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@map("medical_records")
+}
+
+model VitalSign {
+  id             String   @id @default(uuid()) @db.Uuid
+  patientId      String   @db.Uuid
+  systolic       Int
+  diastolic      Int
+  pulse          Int
+  temperatureC   Decimal  @db.Decimal(4, 1)
+  spo2           Int?
+  /// Keycloak `sub` of the nurse who recorded the vitals
+  recordedById   String
+  recordedByName String
+  recordedAt     DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@map("vital_signs")
+}

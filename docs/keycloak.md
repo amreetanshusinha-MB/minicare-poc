@@ -53,7 +53,7 @@ All users are enabled, have a verified email, have no required actions, and use 
 
 | Username | `sub` (fixed id)                       | Role    | Name           | Email                   |
 |----------|----------------------------------------|---------|----------------|-------------------------|
-| doctor1  | `11111111-1111-4111-8111-111111111111` | doctor  | Dr. Asha Mehta | doctor1@minicare.local  |
+| doctor1  | `11111111-1111-4111-8111-111111111111` | doctor  | Asha Mehta     | doctor1@minicare.local  |
 | nurse1   | `22222222-2222-4222-8222-222222222222` | nurse   | Ravi Kulkarni  | nurse1@minicare.local   |
 | patient1 | `33333333-3333-4333-8333-333333333331` | patient | Neha Sharma    | patient1@minicare.local |
 | patient2 | `33333333-3333-4333-8333-333333333332` | patient | Arjun Verma    | patient2@minicare.local |
@@ -81,9 +81,9 @@ Header: `{"alg":"RS256","typ":"JWT","kid":"…"}`
   },
   "scope": "profile email",
   "email_verified": true,
-  "name": "Dr. Asha Mehta",
+  "name": "Asha Mehta",
   "preferred_username": "doctor1",
-  "given_name": "Dr. Asha",
+  "given_name": "Asha",
   "family_name": "Mehta",
   "email": "doctor1@minicare.local"
 }
