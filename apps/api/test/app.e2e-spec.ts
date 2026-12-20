@@ -6,7 +6,7 @@ import { AppModule } from './../src/app.module.js';
 import { setupApp } from './../src/setup-app.js';
 
 // Needs the docker-compose Postgres running.
-describe('Health (e2e)', () => {
+describe('API (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
@@ -28,5 +28,12 @@ describe('Health (e2e)', () => {
       .get('/api/health')
       .expect(200)
       .expect({ status: 'ok', db: 'up' });
+  });
+
+  it('GET /api/me without a token is 401 with a Bearer challenge', () => {
+    return request(app.getHttpServer())
+      .get('/api/me')
+      .expect(401)
+      .expect('WWW-Authenticate', 'Bearer realm="minicare"');
   });
 });

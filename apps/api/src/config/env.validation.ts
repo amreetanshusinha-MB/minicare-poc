@@ -7,6 +7,16 @@ export const envSchema = z.object({
   CORS_ORIGIN: z.url(),
   KEYCLOAK_ISSUER: z.url(),
   KEYCLOAK_AUDIENCE: z.string().min(1),
+  /** Comma-separated client ids (token `azp`) allowed to call the API. */
+  KEYCLOAK_ALLOWED_CLIENTS: z
+    .string()
+    .transform((value) =>
+      value
+        .split(',')
+        .map((client) => client.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string()).min(1, 'must list at least one client id')),
 });
 
 export type Env = z.infer<typeof envSchema>;

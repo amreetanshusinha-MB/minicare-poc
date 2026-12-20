@@ -4,9 +4,10 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Public } from '../auth/public.decorator.js';
 import { HealthService } from './health.service.js';
 
-// Step 4 will add @Public() here so health stays reachable without a token.
+@Public()
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
