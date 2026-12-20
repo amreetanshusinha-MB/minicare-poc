@@ -23,7 +23,23 @@ docker compose ps         # postgres should show "healthy"
 
 Stop it with `docker compose down`. Add `-v` to also delete the Postgres data volume.
 
-The API and web app run locally with npm (see below).
+The API and web app run locally with npm (see below). For the whole demo in one go, see [Start the demo](#start-the-demo).
+
+## Start the demo
+Three terminals, from the repo root. The first time, run the one-off setup steps in [Run the API](#run-the-api) and [Run the web app](#run-the-web-app) (copying `.env` files, `npm install`, migrate, seed).
+
+```bash
+# 1. Infrastructure: Postgres + Keycloak (Keycloak takes ~20 s to be ready)
+docker compose up -d
+
+# 2. API on http://localhost:3000/api
+cd apps/api && npm run start:dev
+
+# 3. Web app on http://localhost:5173
+cd apps/web && npm run dev
+```
+
+Open http://localhost:5173, click **Log in** and sign in as any persona below (password `Passw0rd!`). In dev mode the landing page lists the personas, and a **Token inspector** button (bottom right) shows the token claims next to the `/me` permissions.
 
 ## Run the API
 Needs the infrastructure above to be running.
@@ -55,12 +71,30 @@ Other scripts:
 
 The API checks its environment at startup and refuses to start if a variable is missing or invalid.
 
+## Run the web app
+Needs the infrastructure and the API above to be running.
+
+```bash
+cd apps/web
+cp .env.example .env      # Keycloak authority, client id, API base URL
+npm install
+npm run dev               # http://localhost:5173 (port is fixed: Keycloak only accepts this redirect URI)
+```
+
+| Script | What it does |
+|--------|--------------|
+| `npm run build` | Type-check and build to `dist/` (dev-only tools are left out) |
+| `npm run lint` | Lint with oxlint |
+| `npm test` | Unit and component tests (Vitest + Testing Library) |
+
+How login, token storage and the permission-driven UI work: [docs/frontend.md](docs/frontend.md).
+
 ## Service URLs
 | Service        | URL                          |
 |----------------|------------------------------|
 | Keycloak admin | http://localhost:8080/admin  |
 | API            | http://localhost:3000/api (Swagger: `/api/docs`) |
-| Web app        | http://localhost:5173 (Step 7)  |
+| Web app        | http://localhost:5173|
 | PostgreSQL     | `localhost:5432`, database `minicare` |
 
 Sign in to the Keycloak admin console with `KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD` from your `.env`.

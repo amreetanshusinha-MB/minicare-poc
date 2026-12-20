@@ -13,7 +13,7 @@ MiniCare is a small proof-of-concept healthcare app. It shows OAuth 2.0 / OIDC i
 ## Folder structure
 ```
 apps/api/       NestJS resource server (src/, prisma/, test/)
-apps/web/       React + Vite SPA (Step 7)
+apps/web/       React + Vite SPA
 keycloak/       Realm export JSON, auto-imported on Keycloak startup (Step 2)
 docs/           Extra documentation
 docker-compose.yml
@@ -97,7 +97,7 @@ The full endpoint table is in `docs/api.md`; the rules are in `docs/authorizatio
 - **Validation:** `createValidationPipe()` (`src/common/validation.ts`) is the single pipe config. `src/common/testing/validate.ts` `validateAs(Dto, body)` runs it in unit tests. Custom validators (`IsLessThanProperty`, `IsNotInFuture`) are in `src/common/validators.ts`.
 - **e2e without Keycloak:** `test/support/tokens.ts` signs Keycloak-shaped tokens with a local key; override the `JWKS` provider with its JWKS. e2e tests need Postgres and must delete the rows they create.
 - `temperatureC` is a Prisma Decimal in the DB; DTOs return `.toNumber()`.
-- **Name mismatch:** seeded records use authorName "Dr. Asha Mehta", while new records use the token name "Asha Mehta".
+- **Names carry no titles:** authorName is "Asha Mehta" (token `name`) in both seed and new records; the UI adds "Dr." for the doctor role.
 - **Reset:** Prisma blocks `migrate reset` (`npm run db:reset`) when an AI agent runs it, until the user consents explicitly. Ask before running it.
 
 ### Schema summary (`prisma/schema.prisma`)
@@ -118,7 +118,19 @@ All ids are UUIDs.
 | `a1000000-0000-4000-8000-000000000003` | Priya Nair      | null (no login)            | 2 | 2 |
 | `a1000000-0000-4000-8000-000000000004` | Rohan Deshpande | null (no login)            | 1 | 2 |
 
-Record ids are `b1000000-0000-4000-8000-00000000000{1..6}` and vital ids are `c1000000-0000-4000-8000-00000000000{1..8}`. Records are authored by doctor1 (`authorName` "Dr. Asha Mehta"); vitals are recorded by nurse1 ("Ravi Kulkarni").
+Record ids are `b1000000-0000-4000-8000-00000000000{1..6}` and vital ids are `c1000000-0000-4000-8000-00000000000{1..8}`. Records are authored by doctor1 (`authorName` "Asha Mehta"); vitals are recorded by nurse1 ("Ravi Kulkarni").
+
+## Web app (Step 7)
+Details are in `docs/frontend.md`. Code is in `apps/web/src/`.
+- **Stack:** Vite 8, React 19, TypeScript 7 strict (`erasableSyntaxOnly`: no parameter properties or enums), react-router 8 (`createBrowserRouter` from `react-router`, `RouterProvider` from `react-router/dom`, router created once outside React), TanStack Query 5, oidc-client-ts 3 + react-oidc-context 3, Tailwind 4 (`@tailwindcss/vite`, shared classes as `@utility` in `index.css`), Vitest + Testing Library (jsdom), oxlint.
+- **Port 5173 with `strictPort`:** Keycloak only accepts redirect URIs under `http://localhost:5173/*`.
+- **Env:** `VITE_OIDC_AUTHORITY`, `VITE_OIDC_CLIENT_ID`, `VITE_API_BASE_URL`, read only in `src/config.ts`.
+- **Auth:** `src/auth/oidc-config.ts`. Code + PKCE S256, tokens in sessionStorage, automatic silent renew (refresh token). `onSigninCallback` cleans the URL and goes to `safeReturnTo(state)` (same-origin paths only). Logout clears the query cache, then `signoutRedirect()`.
+- **CONVENTION: UI decisions use `/me` permissions only.** Call `useMe().can(permission)` (`src/me/`). Never decode the token for authorization, never check role names (roles are only for the badge and the "Dr." prefix). The UI hides; the API enforces.
+- **API calls:** `useApi()` → `createApiClient()` (`src/api/client.ts`): Bearer token, 401 → `signinSilent` once + retry → `signinRedirect`; errors become `ApiError` with user-facing messages. Query and mutation hooks are in `src/api/queries.ts`. No special case for 404: the IDOR 404 shows as "Patient not found".
+- **Client validation** in `src/lib/validation.ts` mirrors the API DTO rules; keep the two in sync.
+- **DEV-only code** (`src/dev/`: token inspector, demo personas) is loaded only via `import.meta.env.DEV ? lazy(() => import(...)) : null`, so the production build leaves it out.
+- **Tests:** `src/test/setup.ts` registers jest-dom and `cleanup()` (no Vitest globals). Component tests mock `api/use-api`; fixtures are in `src/test/fixtures.ts`.
 
 ## Coding conventions
 - TypeScript `strict` mode everywhere.
@@ -134,5 +146,5 @@ Record ids are `b1000000-0000-4000-8000-00000000000{1..6}` and vital ids are `c1
 - [x] 4. JWT auth + global guard + `/me`
 - [x] 5. Permissions guard + ownership
 - [x] 6. Patient / records / vitals endpoints
-- [ ] 7. React PKCE login + role UI
+- [x] 7. React PKCE login + role UI
 - [ ] 8. e2e tests + demo README
