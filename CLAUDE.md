@@ -67,14 +67,25 @@ Details are in `docs/keycloak.md`. The realm is defined as code in `keycloak/rea
 
 ## Auth (Step 4)
 Details are in `docs/auth.md`. Code is in `src/auth/`.
-- **All routes are protected by default.** A global `JwtAuthGuard` (`APP_GUARD`) requires a valid Keycloak access token. Opt out with `@Public()` on a handler or controller.
-- **Getting the caller:** `@CurrentUser() user: AuthUser` gives `{ sub, username, name, email, roles: Persona[] }`. `roles` contains only `doctor` / `nurse` / `patient`.
+- **All routes are protected by default.** A global `JwtAuthGuard` (`APP_GUARD`) requires a valid Keycloak access token, except on `@Public()` routes.
+- **Getting the caller:** `@CurrentUser() user: AuthUser` gives `{ sub, username, name, email, roles, permissions, patientId }`. `roles` contains only `doctor` / `nurse` / `patient`.
 - **Swagger:** add `@ApiBearerAuth()` to every protected controller.
 - **Validation:** `jose` (not Passport). `TokenVerifier` runs `jwtVerify` with RS256 only, exact `iss`, `aud` ∋ `KEYCLOAK_AUDIENCE`, and 30 s clock tolerance, then checks `typ === "Bearer"`, a non-empty `sub`, and `azp` ∈ `KEYCLOAK_ALLOWED_CLIENTS` (env, comma-separated).
 - **JWKS:** the URL is derived from the issuer; the key set is created once and lazily fetched and cached by jose.
 - **Errors:** 401 with `WWW-Authenticate: Bearer realm="minicare"` (no token) or `…, error="invalid_token"` (bad token), and a generic body. If Keycloak's keys are unreachable the API returns 503. The reason is logged at warn; the token is never logged.
 - **`GET /api/me`** returns the AuthUser plus `patientId`: the linked Patient for `patient` users, otherwise null.
-- **Tests:** `src/auth/jwt-auth.guard.spec.ts` uses a locally generated RSA key and a local JWKS; follow that pattern for guard tests in Step 5.
+- **Tests:** `src/auth/jwt-auth.guard.spec.ts` uses a locally generated RSA key and a local JWKS; follow that pattern for guard tests.
+
+## Authorization (Step 5)
+Details are in `docs/authorization.md`.
+- **CONVENTION: every route needs exactly one access rule.** Use `@Public()`, `@AnyAuthenticated()` or `@RequirePermissions(...anyOf)` from `src/auth/access-rules.ts`. A route with no rule is denied (403, fail closed). `src/auth/access-rules.coverage.spec.ts` fails `npm test` if any route lacks a rule. Two rules on one target throw at startup; a handler rule overrides a controller rule.
+- **`@RequirePermissions` is any-of.** If the list includes an `:own` permission, the service MUST call `AccessPolicy` before loading data.
+- **Permissions:** `src/auth/permissions.ts` (`PERMISSIONS`, `ROLE_PERMISSIONS`, `permissionsFor`) is the single source of truth. Check permissions, never role names.
+- **Principal:** `PrincipalService` resolves `permissions` and `patientId` once per request, inside JwtAuthGuard (patients only hit the DB).
+- **Guard order:** both `APP_GUARD`s are in `AuthModule.providers`, JwtAuthGuard first. That gives 401 before 403; an e2e test checks it.
+- **Ownership:** call `AccessPolicy.assertCanAccessPatient(user, patientId, PATIENT_SCOPES.records)` (or `assertCanReadPatient`). It returns the same 404 `Patient not found` (`patientNotFound()`) as a truly missing patient (IDOR defense) and logs `ownership denied sub=… patientId=…`.
+- **Patients API:** `GET /api/patients?search=` (`patient:read`), `GET /api/patients/me` (`patient:read:own`, declared before `:id`), `GET /api/patients/:id` (`patient:read` | `patient:read:own` + `ParseUUIDPipe` + AccessPolicy). DTOs are mapped explicitly in `patient.mapper.ts`.
+- **Test helper:** `src/auth/testing/users.ts` `makeUser(roles, patientId)` (excluded from the build).
 
 ### Schema summary (`prisma/schema.prisma`)
 All ids are UUIDs.
@@ -108,7 +119,7 @@ Record ids are `b1000000-0000-4000-8000-00000000000{1..6}` and vital ids are `c1
 - [x] 2. Keycloak realm
 - [x] 3. NestJS + Prisma + seed
 - [x] 4. JWT auth + global guard + `/me`
-- [ ] 5. Permissions guard + ownership
+- [x] 5. Permissions guard + ownership
 - [ ] 6. Patient / records / vitals endpoints
 - [ ] 7. React PKCE login + role UI
 - [ ] 8. e2e tests + demo README

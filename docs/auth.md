@@ -1,6 +1,6 @@
 # API authentication: the resource server
 
-The NestJS API is an **OAuth 2.0 Resource Server**. It never logs anyone in. It only checks the access tokens that Keycloak issued to our clients. **Every route requires a valid token unless it is marked `@Public()`.** Authorization by role and permission comes in Step 5.
+The NestJS API is an **OAuth 2.0 Resource Server**. It never logs anyone in. It only checks the access tokens that Keycloak issued to our clients. **Every route requires a valid token unless it is marked `@Public()`.** What the caller may do (permissions, ownership) is covered in [authorization.md](authorization.md).
 
 Code: `apps/api/src/auth/`.
 
@@ -50,7 +50,7 @@ The body is deliberately generic. The real reason is logged server-side at `warn
 
 ## `AuthUser`: what controllers see
 
-After a token verifies, the guard maps it to `request.user`:
+After a token verifies, the guard maps it to `request.user`. `PrincipalService` adds `permissions` and `patientId` once per request (see [authorization.md](authorization.md)).
 
 ```ts
 type Persona = 'doctor' | 'nurse' | 'patient';
@@ -61,6 +61,8 @@ interface AuthUser {
   name: string | null;
   email: string | null;
   roles: Persona[];      // realm_access.roles filtered to the three personas
+  permissions: Permission[]; // union of ROLE_PERMISSIONS for those roles
+  patientId: string | null;  // linked Patient (patients only), else null
 }
 ```
 
@@ -69,26 +71,28 @@ Keycloak's built-in roles (`offline_access`, `uma_authorization`, `default-roles
 ## Using it in code
 
 ```ts
-@Public()                        // opt out of auth (e.g. health)
+@Public()                        // opt out of auth (e.g. health); see authorization.md for the other access rules
 @Get('health') check() { … }
 
 @ApiBearerAuth()                 // shows the lock / "Authorize" in Swagger
 @Get('me')
+@AnyAuthenticated()              // every route needs an access rule (Step 5)
 getMe(@CurrentUser() user: AuthUser) { … }
 ```
 
-- Nothing to do for protection: the guard is global (`APP_GUARD`).
-- `@Public()` works on a handler or on a whole controller.
+- Authentication is automatic: the guard is global (`APP_GUARD`).
+- Every route must also declare an access rule (`@Public()`, `@AnyAuthenticated()` or `@RequirePermissions()`); see [authorization.md](authorization.md).
 - `@CurrentUser()` throws if used on a public route, where there is no user.
 
 ## `GET /api/me`
 
-Returns the `AuthUser` plus `patientId`. For a `patient`, `patientId` is the `Patient` whose `keycloakUserId` equals `sub`; for staff, or a patient with no linked record, it is `null`.
+Returns the `AuthUser`. For a `patient`, `patientId` is the `Patient` whose `keycloakUserId` equals `sub`; for staff, or a patient with no linked record, it is `null`.
 
 ```json
 { "sub": "33333333-3333-4333-8333-333333333331", "username": "patient1",
   "name": "Neha Sharma", "email": "patient1@minicare.local",
-  "roles": ["patient"], "patientId": "a1000000-0000-4000-8000-000000000001" }
+  "roles": ["patient"], "permissions": ["patient:read:own", "record:read:own"],
+  "patientId": "a1000000-0000-4000-8000-000000000001" }
 ```
 
 ## Trying it

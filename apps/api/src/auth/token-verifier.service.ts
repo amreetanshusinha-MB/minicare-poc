@@ -2,8 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { AUTH_CONFIG, JWKS, type AuthConfig } from './auth.constants.js';
 import {
-  toAuthUser,
-  type AuthUser,
+  toVerifiedIdentity,
+  type VerifiedIdentity,
   type KeycloakAccessToken,
 } from './auth-user.js';
 
@@ -29,7 +29,7 @@ export class TokenVerifier {
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
   ) {}
 
-  async verify(token: string): Promise<AuthUser> {
+  async verify(token: string): Promise<VerifiedIdentity> {
     let payload: KeycloakAccessToken;
     try {
       ({ payload } = await jwtVerify<KeycloakAccessToken>(token, this.jwks, {
@@ -52,7 +52,7 @@ export class TokenVerifier {
     if (!payload.azp || !this.config.allowedClients.includes(payload.azp)) {
       throw new InvalidTokenError(`azp "${String(payload.azp)}" is not an allowed client`);
     }
-    return toAuthUser({ ...payload, sub: payload.sub });
+    return toVerifiedIdentity({ ...payload, sub: payload.sub });
   }
 
   /** Separate "bad token" (401) from "cannot reach the key set" (503). */

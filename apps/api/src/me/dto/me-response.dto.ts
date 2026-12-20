@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PERSONAS, type Persona } from '../../auth/auth-user.js';
+import { PERMISSIONS, type Permission } from '../../auth/permissions.js';
 
 export class MeResponseDto {
   @ApiProperty({ example: '33333333-3333-4333-8333-333333333331', description: 'Keycloak user id (token sub)' })
@@ -16,6 +17,9 @@ export class MeResponseDto {
 
   @ApiProperty({ enum: PERSONAS, isArray: true, example: ['patient'] })
   roles: Persona[];
+
+  @ApiProperty({ enum: PERMISSIONS, isArray: true, example: ['patient:read:own', 'record:read:own'] })
+  permissions: Permission[];
 
   @ApiProperty({
     type: String,

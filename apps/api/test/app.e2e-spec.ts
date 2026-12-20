@@ -36,4 +36,8 @@ describe('API (e2e)', () => {
       .expect(401)
       .expect('WWW-Authenticate', 'Bearer realm="minicare"');
   });
+
+  it('runs JwtAuthGuard before PermissionsGuard: no token on a permission route is 401, not 403', () => {
+    return request(app.getHttpServer()).get('/api/patients').expect(401);
+  });
 });

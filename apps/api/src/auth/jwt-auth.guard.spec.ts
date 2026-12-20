@@ -17,7 +17,9 @@ import {
 } from 'jose';
 import type { AuthConfig } from './auth.constants.js';
 import { JwtAuthGuard, type AuthenticatedRequest } from './jwt-auth.guard.js';
-import { Public } from './public.decorator.js';
+import { Public } from './access-rules.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { PrincipalService } from './principal.service.js';
 import { TokenVerifier } from './token-verifier.service.js';
 
 const CONFIG: AuthConfig = {
@@ -26,6 +28,11 @@ const CONFIG: AuthConfig = {
   allowedClients: ['minicare-web', 'minicare-dev-cli'],
 };
 const KID = 'test-key';
+
+/** No database: nobody is linked to a patient record. */
+const principals = new PrincipalService({
+  patient: { findUnique: () => Promise.resolve(null) },
+} as unknown as PrismaService);
 
 class ProtectedController {
   handler(): void {}
@@ -89,7 +96,7 @@ function run(
     getClass: () => controller,
     switchToHttp: () => ({ getRequest: () => request, getResponse: () => response }),
   } as unknown as ExecutionContext;
-  const guard = new JwtAuthGuard(new Reflector(), new TokenVerifier(keys, CONFIG));
+  const guard = new JwtAuthGuard(new Reflector(), new TokenVerifier(keys, CONFIG), principals);
   return { result: guard.canActivate(context), request, response };
 }
 
@@ -162,7 +169,7 @@ describe('JwtAuthGuard', () => {
     await expectInvalidToken(`Bearer ${token}`);
   });
 
-  it('accepts a valid token and attaches the user with persona roles only', async () => {
+  it('accepts a valid token and attaches the user with persona roles and their permissions', async () => {
     const { result, request } = run(`Bearer ${await sign(claims())}`);
     await expect(result).resolves.toBe(true);
     expect(request.user).toEqual({
@@ -171,6 +178,8 @@ describe('JwtAuthGuard', () => {
       name: 'Asha Mehta',
       email: 'doctor1@minicare.local',
       roles: ['doctor'],
+      permissions: ['patient:read', 'record:read', 'record:write'],
+      patientId: null,
     });
   });
 

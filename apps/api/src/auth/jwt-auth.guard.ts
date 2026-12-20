@@ -8,8 +8,9 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
-import type { AuthUser } from './auth-user.js';
-import { IS_PUBLIC_KEY } from './public.decorator.js';
+import { ACCESS_RULE, type AccessRule } from './access-rules.js';
+import type { AuthUser, VerifiedIdentity } from './auth-user.js';
+import { PrincipalService } from './principal.service.js';
 import {
   InvalidTokenError,
   KeysUnavailableError,
@@ -35,14 +36,15 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly verifier: TokenVerifier,
+    private readonly principals: PrincipalService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+    const rule = this.reflector.getAllAndOverride<AccessRule | undefined>(ACCESS_RULE, [
       context.getHandler(),
       context.getClass(),
     ]);
-    if (isPublic) return true;
+    if (rule?.kind === 'public') return true;
 
     const http = context.switchToHttp();
     const request = http.getRequest<AuthenticatedRequest>();
@@ -61,9 +63,9 @@ export class JwtAuthGuard implements CanActivate {
       return this.reject(response, route, 'Authorization header is not "Bearer <token>"');
     }
 
+    let identity: VerifiedIdentity;
     try {
-      request.user = await this.verifier.verify(match[1]);
-      return true;
+      identity = await this.verifier.verify(match[1]);
     } catch (error) {
       if (error instanceof InvalidTokenError) {
         return this.reject(response, route, error.reason);
@@ -74,6 +76,10 @@ export class JwtAuthGuard implements CanActivate {
       }
       throw error;
     }
+
+    // Permissions + linked patientId, resolved once per request.
+    request.user = await this.principals.resolve(identity);
+    return true;
   }
 
   private reject(response: Response, route: string, reason: string): never {

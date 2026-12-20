@@ -4,7 +4,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { Public } from '../auth/public.decorator.js';
+import { Public } from '../auth/access-rules.js';
 import { HealthService } from './health.service.js';
 
 @Public()
