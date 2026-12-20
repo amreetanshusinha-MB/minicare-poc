@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { AccessPolicy, patientNotFound } from '../auth/access-policy.service.js';
+import {
+  AccessPolicy,
+  patientNotFound,
+  type PatientScope,
+} from '../auth/access-policy.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { PatientListItemDto } from './dto/patient-list-item.dto.js';
@@ -36,6 +40,16 @@ export class PatientsService {
     const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
     if (!patient) throw patientNotFound();
     return toPatientProfile(patient);
+  }
+
+  /**
+   * For patient-scoped sub-resources (records, vitals): ownership check first,
+   * then existence. Both failures give the same 404.
+   */
+  async assertAccessible(user: AuthUser, patientId: string, scope: PatientScope): Promise<void> {
+    this.policy.assertCanAccessPatient(user, patientId, scope);
+    const exists = await this.prisma.patient.findUnique({ where: { id: patientId }, select: { id: true } });
+    if (!exists) throw patientNotFound();
   }
 
   /** The caller's own profile; 404 if their login is not linked to a patient. */

@@ -76,11 +76,41 @@ WARN [PermissionsGuard] denied sub=3333…3331 route="GET /api/patients" needs a
 `AccessPolicy` works with *scopes*, pairs of permissions (all patients / own only):
 
 ```ts
-PATIENT_SCOPES.patient  // { any: 'patient:read', own: 'patient:read:own' }
-PATIENT_SCOPES.records  // { any: 'record:read',  own: 'record:read:own'  }
+PATIENT_SCOPES.patient      // { any: 'patient:read', own: 'patient:read:own' }
+PATIENT_SCOPES.records      // { any: 'record:read',  own: 'record:read:own'  }  (records AND vitals)
+PATIENT_SCOPES.recordWrite  // { any: 'record:write' }   staff-only: no `own`
+PATIENT_SCOPES.vitalsWrite  // { any: 'vitals:write' }
 
 policy.assertCanAccessPatient(user, patientId, PATIENT_SCOPES.records); // 404 if not allowed
 ```
+
+In practice, services call `PatientsService.assertAccessible(user, patientId, scope)`. It runs the policy check first and then confirms the patient exists, so "not yours" and "doesn't exist" are always the same 404, for reads and writes alike.
+
+## Clinical data: records and vitals (Step 6)
+
+### Vitals are part of the medical record
+There is no separate `vitals:read` permission. Reading vitals uses the records scope (`record:read` / `record:read:own`), because blood pressure, pulse and temperature are part of the clinical record a patient is entitled to see. Anyone who may read a patient's notes may read their vitals. Writing is split by job: doctors write records (`record:write`), nurses write vitals (`vitals:write`).
+
+### Identity comes from the token, never from the body
+`authorId` / `authorName` (records) and `recordedById` / `recordedByName` (vitals) are set **server-side** from the verified token: `sub`, and the `name` claim (falling back to `preferred_username`). Two layers enforce this:
+
+1. **The DTOs don't have those fields.** With `whitelist` + `forbidNonWhitelisted`, a body containing `authorName` is rejected with **400** `property authorName should not exist`. It is never silently dropped, so a buggy or malicious client notices.
+2. **Services build the Prisma `data` from an explicit field list.** They never spread the DTO, so even if a field slipped past validation it couldn't reach the database. Unit tests feed a DTO with smuggled author fields and assert that the stored author is the token's.
+
+The same goes for `patientId` (always the URL parameter, after the access check) and timestamps (`createdAt` is server time; `recordedAt` may be supplied but not in the future).
+
+### Append-only clinical data
+Records and vitals have **no PUT, PATCH or DELETE** endpoints. A clinical record is a legal and audit trail: what was known, who recorded it, and when. Editing or deleting entries in place would destroy that history. Corrections are made by adding a **new** entry (e.g. a NOTE saying "previous BP entry was taken on the wrong arm; corrected reading follows"). Because no such routes exist, there is no update or delete permission to get wrong.
+
+### Audit log
+Every successful write is logged at info with ids only:
+
+```
+LOG [RecordsService] record.create sub=1111…1111 patientId=a100…0001 recordId=64c2…da49
+LOG [VitalsService] vitals.create sub=2222…2222 patientId=a100…0001 vitalsId=1502…433c
+```
+
+No titles, content, measured values, names or tokens go into the log.
 
 ## Patient endpoints (Step 5)
 
@@ -95,8 +125,9 @@ Responses are mapped explicitly to DTOs (`patient.mapper.ts`). Raw Prisma rows n
 ## Checklist: adding a protected endpoint
 
 1. **Pick the access rule** and put it on the handler: `@RequirePermissions(...)`, `@AnyAuthenticated()` or, rarely, `@Public()`. Need a new permission? Add it to `PERMISSIONS` and `ROLE_PERMISSIONS` first.
-2. **Patient-scoped data?** If the rule includes an `:own` permission, call `AccessPolicy.assertCanAccessPatient(user, patientId, scope)` in the service **before** loading data, and throw `patientNotFound()` for missing rows. Never return a distinguishable "forbidden".
-3. **Validate input:** `ParseUUIDPipe` for ids, class-validator DTOs for bodies and queries (the global `ValidationPipe` rejects unknown fields).
-4. **Map the response** to a DTO explicitly; don't return Prisma objects.
-5. **Swagger:** `@ApiBearerAuth()` on the controller, plus `@ApiOkResponse` / `@ApiForbiddenResponse` / `@ApiNotFoundResponse` as they apply.
-6. **Test:** run `npm test`. The route-coverage test fails if step 1 was missed. Add policy and guard cases for the new permission.
+2. **Patient-scoped data?** Call `PatientsService.assertAccessible(user, patientId, scope)` (or `AccessPolicy.assertCanAccessPatient` plus your own `patientNotFound()`) in the service **before** loading or writing data. Never return a distinguishable "forbidden".
+3. **Writes:** take any "who did this" fields from `@CurrentUser()` (`authorOf(user)`), never from the body. Build the Prisma `data` from an explicit field list, and log an audit line with ids only.
+4. **Validate input:** `ParseUUIDPipe` for ids, class-validator DTOs for bodies and queries (the global `ValidationPipe` rejects unknown fields).
+5. **Map the response** to a DTO explicitly; don't return Prisma objects.
+6. **Swagger:** `@ApiBearerAuth()` on the controller, plus `@ApiOkResponse` / `@ApiForbiddenResponse` / `@ApiNotFoundResponse` as they apply.
+7. **Test:** run `npm test`. The route-coverage test fails if step 1 was missed. Add policy and guard cases for the new permission.

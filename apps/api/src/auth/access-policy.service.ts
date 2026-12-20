@@ -2,15 +2,21 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from './auth-user.js';
 import { hasPermission, type Permission } from './permissions.js';
 
-/** A pair of permissions guarding patient-scoped data: all patients vs. own only. */
+/**
+ * Permissions guarding patient-scoped data: `any` = every patient (staff),
+ * `own` = only the caller's linked patient. A scope without `own` is staff-only.
+ */
 export interface PatientScope {
   any: Permission;
-  own: Permission;
+  own?: Permission;
 }
 
 export const PATIENT_SCOPES = {
   patient: { any: 'patient:read', own: 'patient:read:own' },
+  /** Records AND vitals: vitals are part of the medical record. */
   records: { any: 'record:read', own: 'record:read:own' },
+  recordWrite: { any: 'record:write' },
+  vitalsWrite: { any: 'vitals:write' },
 } as const satisfies Record<string, PatientScope>;
 
 export const PATIENT_NOT_FOUND = 'Patient not found';
@@ -31,6 +37,7 @@ export class AccessPolicy {
   /** True if the user may access data of `patientId` under `scope`. */
   canAccessPatient(user: AuthUser, patientId: string, scope: PatientScope): boolean {
     if (hasPermission(user, scope.any)) return true;
+    if (!scope.own) return false;
     return hasPermission(user, scope.own) && user.patientId !== null && user.patientId === patientId;
   }
 
@@ -39,7 +46,7 @@ export class AccessPolicy {
     if (!this.canAccessPatient(user, patientId, scope)) {
       // Audit trail for possible IDOR probing; the caller just sees a 404.
       this.logger.warn(
-        `ownership denied sub=${user.sub} patientId=${patientId} scope=${scope.any}|${scope.own}`,
+        `ownership denied sub=${user.sub} patientId=${patientId} scope=${scope.any}|${scope.own ?? '-'}`,
       );
       throw patientNotFound();
     }

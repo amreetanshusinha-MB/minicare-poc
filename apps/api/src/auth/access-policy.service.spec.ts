@@ -39,3 +39,20 @@ describe('AccessPolicy', () => {
     expect(policy.canAccessPatient(makeUser(['patient'], P1), P2, PATIENT_SCOPES.records)).toBe(false);
   });
 });
+
+describe('AccessPolicy write scopes', () => {
+  const policy = new AccessPolicy();
+  const P1 = 'a1000000-0000-4000-8000-000000000001';
+
+  it('are staff-only: a patient cannot write even to their own record', () => {
+    expect(policy.canAccessPatient(makeUser(['patient'], P1), P1, PATIENT_SCOPES.recordWrite)).toBe(false);
+    expect(policy.canAccessPatient(makeUser(['patient'], P1), P1, PATIENT_SCOPES.vitalsWrite)).toBe(false);
+  });
+
+  it('follow the permission matrix: doctors write records, nurses write vitals', () => {
+    expect(policy.canAccessPatient(makeUser(['doctor']), P1, PATIENT_SCOPES.recordWrite)).toBe(true);
+    expect(policy.canAccessPatient(makeUser(['nurse']), P1, PATIENT_SCOPES.recordWrite)).toBe(false);
+    expect(policy.canAccessPatient(makeUser(['nurse']), P1, PATIENT_SCOPES.vitalsWrite)).toBe(true);
+    expect(policy.canAccessPatient(makeUser(['doctor']), P1, PATIENT_SCOPES.vitalsWrite)).toBe(false);
+  });
+});

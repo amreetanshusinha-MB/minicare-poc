@@ -40,6 +40,7 @@ npm run start:dev         # http://localhost:3000/api
 - Health: http://localhost:3000/api/health returns `{"status":"ok","db":"up"}`, or 503 if the database is down.
 - Swagger UI: http://localhost:3000/api/docs. Click **Authorize** and paste a token from `scripts/get-token.sh <user>`.
 - Every other route needs a Keycloak access token: `curl -H "Authorization: Bearer $(scripts/get-token.sh doctor1)" http://localhost:3000/api/me`. See [docs/auth.md](docs/auth.md).
+- Full endpoint list, request rules and curl examples: [docs/api.md](docs/api.md). Authorization rules: [docs/authorization.md](docs/authorization.md).
 
 Other scripts:
 

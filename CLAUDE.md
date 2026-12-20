@@ -87,6 +87,19 @@ Details are in `docs/authorization.md`.
 - **Patients API:** `GET /api/patients?search=` (`patient:read`), `GET /api/patients/me` (`patient:read:own`, declared before `:id`), `GET /api/patients/:id` (`patient:read` | `patient:read:own` + `ParseUUIDPipe` + AccessPolicy). DTOs are mapped explicitly in `patient.mapper.ts`.
 - **Test helper:** `src/auth/testing/users.ts` `makeUser(roles, patientId)` (excluded from the build).
 
+## Clinical endpoints (Step 6)
+The full endpoint table is in `docs/api.md`; the rules are in `docs/authorization.md`.
+- `GET|POST /api/patients/:id/records` (read: `record:read`|`record:read:own`; write: `record:write`) and `GET|POST /api/patients/:id/vitals` (read: the records scope, since **vitals are part of the medical record**; write: `vitals:write`). `?limit` defaults to 20, max 100; lists are newest first.
+- **Append-only:** never add PUT/PATCH/DELETE for records or vitals. Corrections are new entries.
+- **Identity from the token, never the body:** `authorOf(user)` (`src/common/author.ts`) sets authorId/authorName and recordedById/recordedByName. Services build Prisma `data` from explicit field lists. The DTOs omit those fields, so the global pipe returns 400 if a client sends them.
+- **Access:** `PatientsService.assertAccessible(user, patientId, PATIENT_SCOPES.x)` runs the policy, then checks existence; both failures give the same 404. Scopes: `patient`, `records`, `recordWrite`, `vitalsWrite`.
+- **Audit:** `record.create` / `vitals.create` are logged at info with sub, patientId and the new id only.
+- **Validation:** `createValidationPipe()` (`src/common/validation.ts`) is the single pipe config. `src/common/testing/validate.ts` `validateAs(Dto, body)` runs it in unit tests. Custom validators (`IsLessThanProperty`, `IsNotInFuture`) are in `src/common/validators.ts`.
+- **e2e without Keycloak:** `test/support/tokens.ts` signs Keycloak-shaped tokens with a local key; override the `JWKS` provider with its JWKS. e2e tests need Postgres and must delete the rows they create.
+- `temperatureC` is a Prisma Decimal in the DB; DTOs return `.toNumber()`.
+- **Name mismatch:** seeded records use authorName "Dr. Asha Mehta", while new records use the token name "Asha Mehta".
+- **Reset:** Prisma blocks `migrate reset` (`npm run db:reset`) when an AI agent runs it, until the user consents explicitly. Ask before running it.
+
 ### Schema summary (`prisma/schema.prisma`)
 All ids are UUIDs.
 - **Patient**: `keycloakUserId?` (unique), `firstName`, `lastName`, `dateOfBirth` (date), `gender` (MALE/FEMALE/OTHER), `phone?`, `bloodGroup?`, timestamps.
@@ -120,6 +133,6 @@ Record ids are `b1000000-0000-4000-8000-00000000000{1..6}` and vital ids are `c1
 - [x] 3. NestJS + Prisma + seed
 - [x] 4. JWT auth + global guard + `/me`
 - [x] 5. Permissions guard + ownership
-- [ ] 6. Patient / records / vitals endpoints
+- [x] 6. Patient / records / vitals endpoints
 - [ ] 7. React PKCE login + role UI
 - [ ] 8. e2e tests + demo README
