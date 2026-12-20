@@ -2,10 +2,12 @@
 
 This folder is mounted into the Keycloak container at `/opt/keycloak/data/import`.
 
-In **Step 2** we will add `realm-export.json` here. It will define the `minicare` realm with:
+`realm-export.json` defines the whole `minicare` realm: the `doctor`, `nurse` and `patient` roles, the `minicare-api`, `minicare-web` and `minicare-dev-cli` clients, and the four persona users. Keycloak starts with `start-dev --import-realm`, so the file is imported automatically on startup.
 
-- realm roles `doctor`, `nurse` and `patient`
-- the public OIDC client for the React app (Authorization Code + PKCE)
-- demo users for each persona
+If the realm already exists, Keycloak skips the import. To apply edits, recreate the container. In dev mode its embedded database is reset, so the realm is imported again:
 
-Keycloak starts with `start-dev --import-realm`, so any realm JSON in this folder is imported automatically on startup. If the realm already exists, Keycloak skips the import. To re-import after editing the file, remove the container and start it again: `docker compose rm -sf keycloak && docker compose up -d keycloak`. In dev mode the embedded database lives inside the container, so removing the container resets it.
+```bash
+docker compose up -d --force-recreate keycloak
+```
+
+See [docs/keycloak.md](../docs/keycloak.md) for what each client is for, the users table and the OIDC endpoints.

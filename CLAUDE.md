@@ -37,6 +37,22 @@ docker-compose.yml
 
 **Ownership rule:** a patient may only access data where `Patient.keycloakUserId` equals the token's `sub` claim.
 
+## Keycloak / token facts (Step 2)
+Details are in `docs/keycloak.md`. The realm is defined as code in `keycloak/realm-export.json`.
+- **Issuer:** `http://localhost:8080/realms/minicare`
+- **JWKS:** `http://localhost:8080/realms/minicare/protocol/openid-connect/certs`
+- **Audience:** the API must require `aud` to contain `minicare-api`. An audience mapper on the `minicare-web` and `minicare-dev-cli` clients adds it.
+- **Roles:** read them from `realm_access.roles` (ignore `offline_access`, `uma_authorization`, `default-roles-minicare`).
+- **Clients:** `minicare-api` (audience only, no flows), `minicare-web` (public, Auth Code + PKCE S256), `minicare-dev-cli` (DEV ONLY password grant, used by `scripts/get-token.sh <user>`).
+- **Users:** all have password `Passw0rd!`. Their ids are fixed and become the token's `sub`; use them as `Patient.keycloakUserId` in the seed.
+
+| Username | Role    | Fixed id (`sub`)                       |
+|----------|---------|----------------------------------------|
+| doctor1  | doctor  | `11111111-1111-4111-8111-111111111111` |
+| nurse1   | nurse   | `22222222-2222-4222-8222-222222222222` |
+| patient1 | patient | `33333333-3333-4333-8333-333333333331` |
+| patient2 | patient | `33333333-3333-4333-8333-333333333332` |
+
 ## Coding conventions
 - TypeScript `strict` mode everywhere.
 - Small, focused files: one responsibility per file.
@@ -45,8 +61,8 @@ docker-compose.yml
 - Keep the POC simple: no premature abstraction.
 
 ## Build steps
-- [ ] 1. Repo scaffold — **in progress**
-- [ ] 2. Keycloak realm
+- [x] 1. Repo scaffold
+- [x] 2. Keycloak realm
 - [ ] 3. NestJS + Prisma + seed
 - [ ] 4. JWT auth + global guard + `/me`
 - [ ] 5. Permissions guard + ownership

@@ -36,10 +36,17 @@ The API and web app run locally with npm. Instructions will follow in later step
 Sign in to the Keycloak admin console with `KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD` from your `.env`.
 
 ## Persona logins
-_Coming in Step 2: demo users for the doctor, nurse and patient roles will be listed here._
+Demo users in the `minicare` realm. They are imported from [keycloak/realm-export.json](keycloak/realm-export.json); see [docs/keycloak.md](docs/keycloak.md) for details.
 
-| Persona | Username | Password | Can do |
-|---------|----------|----------|--------|
-| Doctor  | TBD      | TBD      | Read patients and records, write records |
-| Nurse   | TBD      | TBD      | Read patients and records, write vitals |
-| Patient | TBD      | TBD      | Read only their own patient data and records |
+| Username | Password    | Role    | Name           | Can do |
+|----------|-------------|---------|----------------|--------|
+| doctor1  | `Passw0rd!` | doctor  | Dr. Asha Mehta | Read patients and records, write records |
+| nurse1   | `Passw0rd!` | nurse   | Ravi Kulkarni  | Read patients and records, write vitals |
+| patient1 | `Passw0rd!` | patient | Neha Sharma    | Read only their own patient data and records |
+| patient2 | `Passw0rd!` | patient | Arjun Verma    | Same as patient1, for their own data |
+
+For API testing, get a token without a browser (dev only):
+
+```bash
+TOKEN=$(scripts/get-token.sh doctor1)
+```
