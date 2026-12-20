@@ -1,0 +1,42 @@
+# --- Dependencies & build output ---
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# --- Environment files (secrets) — keep *.env.example tracked ---
+.env
+.env.local
+.env.*.local
+.env.*
+apps/**/.env
+!.env.example
+!**/.env.example
+
+# --- Logs ---
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- OS files ---
+.DS_Store
+Thumbs.db
+
+# --- Editors (share only recommended extensions) ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# --- Docker bind-mounted data ---
+.docker-data/
+
+# --- Private keys / certificates ---
+*.pem
+*.key
+
+# --- Prisma / SQLite local artifacts ---
+*.db
+*.db-journal
