@@ -1,0 +1,5 @@
+# Saved Keycloak sessions per persona (contain session cookies)
+.auth/
+test-results/
+playwright-report/
+blob-report/

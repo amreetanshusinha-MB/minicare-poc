@@ -1,0 +1,22 @@
+{
+  "name": "minicare-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Full-stack Playwright tests: real Keycloak + API + web app",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed --workers=1",
+    "report": "playwright show-report",
+    "cleanup": "node support/run-cleanup.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "dotenv": "^18.0.10",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

@@ -14,6 +14,8 @@ MiniCare is a small proof-of-concept healthcare app. It shows OAuth 2.0 / OIDC i
 ```
 apps/api/       NestJS resource server (src/, prisma/, test/)
 apps/web/       React + Vite SPA
+e2e/            Playwright full-stack tests (own package.json)
+scripts/        setup.sh, check-demo.sh, get-token.sh
 keycloak/       Realm export JSON, auto-imported on Keycloak startup (Step 2)
 docs/           Extra documentation
 docker-compose.yml
@@ -132,6 +134,13 @@ Details are in `docs/frontend.md`. Code is in `apps/web/src/`.
 - **DEV-only code** (`src/dev/`: token inspector, demo personas) is loaded only via `import.meta.env.DEV ? lazy(() => import(...)) : null`, so the production build leaves it out.
 - **Tests:** `src/test/setup.ts` registers jest-dom and `cleanup()` (no Vitest globals). Component tests mock `api/use-api`; fixtures are in `src/test/fixtures.ts`.
 
+## One-command scripts and e2e (Step 8)
+Details are in `docs/testing.md`; the demo talk track is `docs/demo-script.md`.
+- **Root `package.json`** only orchestrates; the apps stay independent npm projects (no workspaces). Scripts: `setup` (`scripts/setup.sh`: deps, `.env` files with generated local credentials, compose, wait for Keycloak, `migrate deploy` + seed), `dev` (concurrently: api + web), `check` (`scripts/check-demo.sh` preflight), `test` (api unit + api e2e + web), `test:e2e`, `test:e2e:headed`, `e2e:cleanup`.
+- **Playwright (`e2e/`)** runs against the real stack. `webServer` reuses a running `npm run dev` or starts api + web; Postgres + Keycloak must be up. The `login` project logs each persona in through the Keycloak form and saves SSO cookies to `e2e/.auth/` (git-ignored). Projects: `login`, `api` (request-level matrix, no browser) and `browser`. Retries are off.
+- **Test data CONVENTION:** e2e rows must be tagged. Record titles start with `[e2e]`; vitals use exactly 177/77, pulse 77, 37.7 °C, SpO₂ 77 (`E2E_TAG` / `E2E_VITALS` in `e2e/support/env.ts`). `support/cleanup.ts` deletes only tagged rows (before and after each run). Never reset the DB from tests.
+- `e2e/` uses Node's native TypeScript: imports keep the `.ts` extension.
+
 ## Coding conventions
 - TypeScript `strict` mode everywhere.
 - Small, focused files: one responsibility per file.
@@ -147,4 +156,6 @@ Details are in `docs/frontend.md`. Code is in `apps/web/src/`.
 - [x] 5. Permissions guard + ownership
 - [x] 6. Patient / records / vitals endpoints
 - [x] 7. React PKCE login + role UI
-- [ ] 8. e2e tests + demo README
+- [x] 8. e2e tests + demo README
+
+**POC complete** (tagged `v0.1.0-poc`).

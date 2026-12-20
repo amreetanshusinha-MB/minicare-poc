@@ -1,116 +1,98 @@
 # MiniCare
 
-MiniCare is a small proof-of-concept healthcare app. It shows **OAuth 2.0 / OpenID Connect** with **role- and permission-based access control**:
+A small clinic portal where **doctors, nurses and patients each see only what their role allows**.
+Login is standard **OAuth 2.0 / OpenID Connect** (Authorization Code + PKCE) against **Keycloak**. A **NestJS API** checks every request: token, permission, then ownership.
+It is a proof of concept, not production software (see [what production would add](docs/production-gaps.md)).
 
-- **Keycloak** is the authorization server (realm `minicare`).
-- A **NestJS** API acts as the resource server. It validates JWTs and stores data in PostgreSQL through Prisma.
-- A **React** SPA signs users in with Authorization Code + PKCE.
+```mermaid
+flowchart LR
+  B["Browser<br/>React SPA :5173"]
+  K["Keycloak :8080<br/>realm minicare"]
+  A["NestJS API :3000<br/>resource server"]
+  D[("PostgreSQL :5432")]
 
-Three personas (doctor, nurse and patient) see and do different things.
-
-> This is a POC, not production software.
-
-## Prerequisites
-- [Node.js](https://nodejs.org/) LTS (v22 or newer)
-- [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
-
-## Start the infrastructure
-```bash
-cp .env.example .env      # then set local values
-docker compose up -d      # starts Postgres + Keycloak
-docker compose ps         # postgres should show "healthy"
+  B -- "1. login: Auth Code + PKCE<br/>(password only goes here)" --> K
+  B -- "2. REST + Bearer access token" --> A
+  A -- "3. fetch signing keys (JWKS), cached" --> K
+  A -- "4. Prisma" --> D
 ```
 
-Stop it with `docker compose down`. Add `-v` to also delete the Postgres data volume.
-
-The API and web app run locally with npm (see below). For the whole demo in one go, see [Start the demo](#start-the-demo).
-
-## Start the demo
-Three terminals, from the repo root. The first time, run the one-off setup steps in [Run the API](#run-the-api) and [Run the web app](#run-the-web-app) (copying `.env` files, `npm install`, migrate, seed).
+## Quick start
+Needs **Node.js 22+**, **Docker** with Compose v2, **curl** and **jq**.
 
 ```bash
-# 1. Infrastructure: Postgres + Keycloak (Keycloak takes ~20 s to be ready)
-docker compose up -d
-
-# 2. API on http://localhost:3000/api
-cd apps/api && npm run start:dev
-
-# 3. Web app on http://localhost:5173
-cd apps/web && npm run dev
+npm run setup   # once: installs deps, creates .env files, starts Postgres + Keycloak, migrates + seeds
+npm run dev     # API + web together (Ctrl-C stops both)
+npm run check   # optional preflight: ✅/❌ per service with a hint how to fix
 ```
 
-Open http://localhost:5173, click **Log in** and sign in as any persona below (password `Passw0rd!`). In dev mode the landing page lists the personas, and a **Token inspector** button (bottom right) shows the token claims next to the `/me` permissions.
+Open **http://localhost:5173** and log in as any persona below.
 
-## Run the API
-Needs the infrastructure above to be running.
+| What | URL |
+|------|-----|
+| Web app | http://localhost:5173 |
+| API (Swagger UI) | http://localhost:3000/api/docs |
+| API health | http://localhost:3000/api/health |
+| Keycloak admin console | http://localhost:8080/admin (credentials in `.env`) |
 
+Stop the infrastructure with `docker compose down` (add `-v` to also delete the database).
+
+## Personas
+All passwords are `Passw0rd!`. Users come from [keycloak/realm-export.json](keycloak/realm-export.json).
+
+| Username | Role | Name | Lands on |
+|----------|------|------|----------|
+| doctor1 | doctor | Dr. Asha Mehta | Patients |
+| nurse1 | nurse | Ravi Kulkarni | Patients |
+| patient1 | patient | Neha Sharma | My health |
+| patient2 | patient | Arjun Verma | My health |
+
+## Access matrix
+Keycloak issues **roles**; the API maps them to **permissions** and checks those on every route.
+
+| | doctor | nurse | patient |
+|---|:---:|:---:|:---:|
+| List and search patients | ✅ | ✅ | ❌ 403 |
+| View a patient's profile | ✅ any | ✅ any | own only (others: 404) |
+| Read records and vitals | ✅ any | ✅ any | own only (others: 404) |
+| Add a note / diagnosis | ✅ | ❌ 403 | ❌ 403 |
+| Record vitals | ❌ 403 | ✅ | ❌ 403 |
+
+- A patient asking for someone else's chart gets **404, not 403**: the API does not reveal that the patient exists (IDOR defense).
+- Records and vitals are **append-only**. The author is always taken from the token, never from the request body.
+- The UI hides what you can't do; the API enforces it. [`e2e/tests/api-matrix.spec.ts`](e2e/tests/api-matrix.spec.ts) proves it, request by request.
+
+## Tests
 ```bash
-cd apps/api
-cp .env.example .env      # set DATABASE_URL to match the root .env Postgres credentials
-npm install               # also generates the Prisma client
-npm run db:migrate        # apply migrations + generate client
-npm run db:seed           # load demo patients, records, vitals (safe to re-run)
-npm run start:dev         # http://localhost:3000/api
+npm test                  # API unit + API e2e (needs Postgres) + web unit tests
+npm run test:e2e          # Playwright: real Keycloak + API + web, all personas, headless
+npm run test:e2e:headed   # same, in a visible browser, one test at a time
 ```
 
-- Health: http://localhost:3000/api/health returns `{"status":"ok","db":"up"}`, or 503 if the database is down.
-- Swagger UI: http://localhost:3000/api/docs. Click **Authorize** and paste a token from `scripts/get-token.sh <user>`.
-- Every other route needs a Keycloak access token: `curl -H "Authorization: Bearer $(scripts/get-token.sh doctor1)" http://localhost:3000/api/me`. See [docs/auth.md](docs/auth.md).
-- Full endpoint list, request rules and curl examples: [docs/api.md](docs/api.md). Authorization rules: [docs/authorization.md](docs/authorization.md).
+- The Playwright suite needs Postgres and Keycloak running (`npm run setup` or `docker compose up -d`).
+- It reuses the API and web app if `npm run dev` is running, and otherwise starts them itself.
+- Data it creates is tagged and deleted afterwards. `npm run e2e:cleanup` removes leftovers after an interrupted run.
+- More on the tests: [docs/testing.md](docs/testing.md).
 
-Other scripts:
-
-| Script | What it does |
-|--------|--------------|
-| `npm run db:reset` | Drop the database, re-apply migrations and re-seed |
-| `npm run db:studio` | Browse the data in Prisma Studio |
-| `npm run build` | Compile to `dist/` |
-| `npm run lint` | Lint with oxlint |
-| `npm test` | Unit tests |
-| `npm run test:e2e` | e2e tests (Postgres must be running) |
-
-The API checks its environment at startup and refuses to start if a variable is missing or invalid.
-
-## Run the web app
-Needs the infrastructure and the API above to be running.
-
-```bash
-cd apps/web
-cp .env.example .env      # Keycloak authority, client id, API base URL
-npm install
-npm run dev               # http://localhost:5173 (port is fixed: Keycloak only accepts this redirect URI)
+## Repository layout
+```
+apps/api/    NestJS resource server (Prisma + PostgreSQL)
+apps/web/    React + Vite SPA (oidc-client-ts, TanStack Query, Tailwind)
+e2e/         Playwright full-stack tests (own package.json)
+keycloak/    Realm as code, imported on Keycloak startup
+scripts/     setup.sh, check-demo.sh, get-token.sh (DEV-only tokens for curl)
+docs/        Everything else: start at docs/README.md
 ```
 
-| Script | What it does |
-|--------|--------------|
-| `npm run build` | Type-check and build to `dist/` (dev-only tools are left out) |
-| `npm run lint` | Lint with oxlint |
-| `npm test` | Unit and component tests (Vitest + Testing Library) |
+Each app is a separate npm project. The root `package.json` only holds the scripts that run them together.
 
-How login, token storage and the permission-driven UI work: [docs/frontend.md](docs/frontend.md).
-
-## Service URLs
-| Service        | URL                          |
-|----------------|------------------------------|
-| Keycloak admin | http://localhost:8080/admin  |
-| API            | http://localhost:3000/api (Swagger: `/api/docs`) |
-| Web app        | http://localhost:5173|
-| PostgreSQL     | `localhost:5432`, database `minicare` |
-
-Sign in to the Keycloak admin console with `KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD` from your `.env`.
-
-## Persona logins
-Demo users in the `minicare` realm. They are imported from [keycloak/realm-export.json](keycloak/realm-export.json); see [docs/keycloak.md](docs/keycloak.md) for details.
-
-| Username | Password    | Role    | Name           | Can do |
-|----------|-------------|---------|----------------|--------|
-| doctor1  | `Passw0rd!` | doctor  | Asha Mehta     | Read patients and records, write records |
-| nurse1   | `Passw0rd!` | nurse   | Ravi Kulkarni  | Read patients and records, write vitals |
-| patient1 | `Passw0rd!` | patient | Neha Sharma    | Read only their own patient data and records |
-| patient2 | `Passw0rd!` | patient | Arjun Verma    | Same as patient1, for their own data |
-
-For API testing, get a token without a browser (dev only):
-
-```bash
-TOKEN=$(scripts/get-token.sh doctor1)
-```
+## Documentation
+| Doc | What it covers |
+|-----|----------------|
+| [docs/demo-script.md](docs/demo-script.md) | A 10-minute demo with exact clicks and curl commands |
+| [docs/README.md](docs/README.md) | Index of all docs |
+| [docs/frontend.md](docs/frontend.md) | The PKCE flow, token storage, how `/me` drives the UI |
+| [docs/auth.md](docs/auth.md) · [docs/authorization.md](docs/authorization.md) | How the API validates tokens and checks permissions and ownership |
+| [docs/api.md](docs/api.md) | Endpoint reference with curl examples |
+| [docs/keycloak.md](docs/keycloak.md) | Realm, clients, users, token claims |
+| [docs/production-gaps.md](docs/production-gaps.md) | What a real deployment would add |
